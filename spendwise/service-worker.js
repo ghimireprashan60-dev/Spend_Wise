@@ -1,10 +1,12 @@
-const CACHE_NAME = "spendwise-pwa-v1";
+const CACHE_NAME = "spendwise-pwa-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./pwa.css",
   "./app.js",
+  "./pwa.js",
+  "./auth.js",
   "./savings.js",
   "./bs-calendar.js",
   "./manifest.webmanifest",
@@ -50,9 +52,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Network first, so your updates reach the phone; cache when offline.
   event.respondWith((async () => {
-    const cached = await caches.match(request);
-    if (cached) return cached;
     try {
       const response = await fetch(request);
       if (response && response.ok) {
@@ -61,7 +62,7 @@ self.addEventListener("fetch", (event) => {
       }
       return response;
     } catch (_) {
-      return cached || Response.error();
+      return (await caches.match(request)) || Response.error();
     }
   })());
 });

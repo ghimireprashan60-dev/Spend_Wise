@@ -11,13 +11,32 @@
     panel.id = "pwa-controls";
     panel.className = "pwa-controls";
     panel.innerHTML = `
-      <button type="button" id="pwa-install" class="pwa-action" hidden>＋ Install Spendwise</button>
       <button type="button" id="pwa-notifications" class="pwa-action">Enable notifications</button>
       <p id="pwa-status" class="pwa-status" role="status" aria-live="polite"></p>
     `;
     note.append(panel);
-    document.querySelector("#pwa-install").addEventListener("click", installApp);
     document.querySelector("#pwa-notifications").addEventListener("click", enableNotifications);
+  };
+
+  // The install bar is attached to <body>, so it shows on phones too.
+  const makeInstallBar = () => {
+    if (isInstalled()) return;
+    const bar = document.createElement("div");
+    bar.id = "pwa-bar";
+    bar.innerHTML = `
+      <span id="pwa-help" role="status">Get Spendwise on your home screen</span>
+      <button type="button" id="pwa-install">Install</button>
+      <button type="button" id="pwa-close" aria-label="Close">×</button>
+    `;
+    document.body.append(bar);
+    document.body.classList.add("has-pwa-bar");
+    document.querySelector("#pwa-install").addEventListener("click", installApp);
+    document.querySelector("#pwa-close").addEventListener("click", removeInstallBar);
+  };
+
+  const removeInstallBar = () => {
+    document.querySelector("#pwa-bar")?.remove();
+    document.body.classList.remove("has-pwa-bar");
   };
 
   const status = (message) => {
@@ -32,20 +51,20 @@
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     installPrompt = event;
-    const button = document.querySelector("#pwa-install");
-    if (button && !isInstalled()) button.hidden = false;
   });
 
   window.addEventListener("appinstalled", () => {
     installPrompt = null;
-    const button = document.querySelector("#pwa-install");
-    if (button) button.hidden = true;
+    removeInstallBar();
     status("Spendwise has been installed.");
   });
 
   async function installApp() {
     if (!installPrompt) {
-      status("To install, use your browser menu and choose Install app or Add to Home Screen.");
+      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      document.querySelector("#pwa-help").textContent = ios
+        ? "Tap Share, then Add to Home Screen."
+        : "Open the browser menu (⋮), then tap Install app or Add to Home screen.";
       return;
     }
     installPrompt.prompt();
@@ -119,10 +138,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     makeControls();
+    makeInstallBar();
     registerServiceWorker();
-    if (isInstalled()) {
-      const button = document.querySelector("#pwa-install");
-      if (button) button.hidden = true;
-    }
   });
 })();
