@@ -45,3 +45,4 @@ body.has-pwa-bar { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px))
   .topbar { min-height: 60px; }
   .topbar .dashboard-brand { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 62px; height: 40px; margin: 0; display: flex; align-items: center; z-index: 12; }
 }
+@media (max-width: 760px) { .topbar .topbar-right { margin-left: auto; justify-content: end; } }
