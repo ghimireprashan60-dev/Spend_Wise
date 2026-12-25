@@ -1,68 +1,123 @@
 // Device-only registration and login. This is a screen lock, not server security.
 (() => {
   "use strict";
-  const ACCOUNT = "spendwise-account", SESSION = "spendwise-session", NAME = "spendwise-user-name";
+  const ACCOUNTS = "spendwise-accounts", SESSION = "spendwise-session", OWNER = "spendwise-owner";
   const app = [document.querySelector("#name-screen"), document.querySelector("#tracker-app")];
-  let account = null;
-  try { account = JSON.parse(localStorage.getItem(ACCOUNT)); } catch (_) {}
+  const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; } };
+  const accounts = read(ACCOUNTS) || {};
+  const save = () => localStorage.setItem(ACCOUNTS, JSON.stringify(accounts));
 
-  if (account && sessionStorage.getItem(SESSION)) { addRecovery(); return addLogout(); }
+  // Move the single account from the earlier version into the new list.
+  const old = read("spendwise-account");
+  if (old) {
+    const oldId = old.name.trim().toLowerCase();
+    accounts[oldId] = old;
+    save();
+    localStorage.setItem(OWNER, oldId);
+    localStorage.removeItem("spendwise-account");
+    localStorage.removeItem(SESSION);
+  }
 
-  const isNew = !account;
-  const screen = document.createElement("div");
-  screen.id = "auth";
-  screen.innerHTML = `
-    <form>
-      <h1>${isNew ? "Create your account" : "Log in"}</h1>
-      ${isNew ? '<label>Your name<input name="user" maxlength="40" autocomplete="name" required></label>' : '<p id="auth-hello"></p>'}
-      <label>Password<input name="pass" type="password" minlength="6" autocomplete="${isNew ? "new-password" : "current-password"}" required></label>
-      ${isNew ? '<label>Confirm password<input name="again" type="password" autocomplete="new-password" required></label>' : ""}
-      <p id="auth-msg" role="alert"></p>
-      <button>${isNew ? "Register" : "Log in"}</button>
-      ${isNew ? "" : '<button type="button" id="auth-reset">Forgot password?</button>'}
-    </form>`;
-  document.body.append(screen);
+  // Each user's data is put away under their ID while someone else is logged in.
+  const dataKeys = () => Object.keys(localStorage).filter((k) =>
+    k.startsWith("spendwise-") && ![ACCOUNTS, OWNER, SESSION].includes(k) && !k.startsWith("spendwise-data:"));
+
+  function putAway() {
+    const owner = localStorage.getItem(OWNER);
+    if (!owner) return;
+    const data = Object.fromEntries(dataKeys().map((k) => [k, localStorage.getItem(k)]));
+    localStorage.setItem("spendwise-data:" + owner, JSON.stringify(data));
+    dataKeys().forEach((k) => localStorage.removeItem(k));
+    localStorage.removeItem(OWNER);
+  }
+
+  function enter(userId) {
+    if (localStorage.getItem(OWNER) !== userId) {
+      putAway();
+      const data = read("spendwise-data:" + userId) || {};
+      Object.entries(data).forEach(([k, v]) => localStorage.setItem(k, v));
+      localStorage.setItem(OWNER, userId);
+    }
+    localStorage.setItem("spendwise-user-name", accounts[userId].name);
+    localStorage.setItem(SESSION, userId);
+    location.reload();
+  }
+
+  let id = localStorage.getItem(SESSION);
+  let account = accounts[id];
+  if (account && localStorage.getItem(OWNER) === id) { addRecovery(); return addLogout(); }
+
   app.forEach((el) => { el.inert = true; });
+  let screen;
+  show(Object.keys(accounts).length ? "login" : "signup");
 
-  const form = screen.querySelector("form");
-  const message = (text) => { screen.querySelector("#auth-msg").textContent = text; };
-  if (isNew) form.elements.user.value = localStorage.getItem(NAME) || "";
-  else screen.querySelector("#auth-hello").textContent = "Welcome back, " + account.name;
+  function show(mode) {
+    const signup = mode === "signup";
+    screen?.remove();
+    screen = document.createElement("div");
+    screen.id = "auth";
+    const field = (label, attrs) => `<label>${label}<input ${attrs} required></label>`;
+    screen.innerHTML = `<form>
+      <h1>${signup ? "Sign up" : "Log in"}</h1>
+      ${signup ? field("Your name", 'name="user" maxlength="40" autocomplete="name"') : ""}
+      ${field("User ID", 'name="userid" maxlength="30" autocomplete="username" autocapitalize="none"')}
+      ${field("Password", `name="pass" type="password" minlength="6" autocomplete="${signup ? "new-password" : "current-password"}"`)}
+      ${signup ? field("Confirm password", 'name="again" type="password" autocomplete="new-password"') : ""}
+      <p class="auth-error" role="alert"></p>
+      <button>${signup ? "Create account" : "Log in"}</button>
+      ${signup ? "" : '<button type="button" class="auth-link" data-forgot>Forgot password?</button>'}
+      <button type="button" class="auth-link" data-switch>${signup ? "Already have an account? Log in" : "New user? Sign up"}</button>
+    </form>`;
+    document.body.append(screen);
+    const form = screen.querySelector("form");
+    const fail = (text) => { form.querySelector(".auth-error").textContent = text; };
+    const typedId = () => form.elements.userid.value.trim().toLowerCase();
+    if (!signup) form.elements.userid.value = localStorage.getItem(OWNER) || "";
+
+    form.querySelector("[data-switch]").addEventListener("click", () => show(signup ? "login" : "signup"));
+    form.querySelector("[data-forgot]")?.addEventListener("click", () => {
+      id = typedId();
+      account = accounts[id];
+      if (!account) return fail("Enter your User ID first.");
+      if (account.otp) return showReset();
+      if (!confirm("OTP is not set up. Delete the account and data of " + id + "?")) return;
+      if (localStorage.getItem(OWNER) === id) { dataKeys().forEach((k) => localStorage.removeItem(k)); localStorage.removeItem(OWNER); }
+      localStorage.removeItem("spendwise-data:" + id);
+      delete accounts[id];
+      save();
+      location.reload();
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const { user, pass, again } = form.elements;
+      const userId = typedId();
+      const found = Object.hasOwn(accounts, userId) ? accounts[userId] : null;
+      try {
+        if (signup) {
+          if (!/^[a-z0-9._ -]{3,30}$/.test(userId) || userId === "__proto__") return fail("User ID: 3 or more letters or numbers.");
+          if (found) return fail("That User ID is taken.");
+          if (!user.value.trim()) return fail("Enter your name.");
+          if (pass.value !== again.value) return fail("Passwords do not match.");
+          const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
+          accounts[userId] = { name: user.value.trim(), salt, hash: await hash(pass.value, salt) };
+          save();
+        } else if (!found || await hash(pass.value, found.salt) !== found.hash) {
+          return fail("Wrong User ID or password.");
+        }
+        enter(userId);
+      } catch (error) {
+        console.error(error);
+        fail("Could not continue. Open the site over https and allow storage.");
+      }
+    });
+  }
 
   async function hash(password, salt) {
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
     const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new Uint8Array(salt), iterations: 200000 }, key, 256);
     return Array.from(new Uint8Array(bits)).join(",");
   }
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const { user, pass, again } = form.elements;
-    try {
-      if (isNew) {
-        const name = user.value.trim();
-        if (!name) return message("Enter your name.");
-        if (pass.value !== again.value) return message("Passwords do not match.");
-        const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
-        localStorage.setItem(ACCOUNT, JSON.stringify({ name, salt, hash: await hash(pass.value, salt) }));
-        localStorage.setItem(NAME, name);
-      } else if (await hash(pass.value, account.salt) !== account.hash) {
-        return message("Wrong password.");
-      }
-      sessionStorage.setItem(SESSION, "1");
-      location.reload();
-    } catch (error) {
-      console.error(error);
-      message("Could not continue. Open the site over https and allow storage.");
-    }
-  });
-
-  screen.querySelector("#auth-reset")?.addEventListener("click", () => {
-    if (account.otp) return showReset();
-    if (!confirm("This deletes your account and ALL Spendwise data on this device. Continue?")) return;
-    Object.keys(localStorage).filter((key) => key.startsWith("spendwise")).forEach((key) => localStorage.removeItem(key));
-    location.reload();
-  });
 
   // Time-based one-time password (RFC 6238), as used by authenticator apps.
   async function totp(secret, step) {
@@ -107,9 +162,8 @@
       if (!(await validCode(account.otp, code.value))) { tries += 1; return fail("Wrong code."); }
       account.salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
       account.hash = await hash(pass.value, account.salt);
-      localStorage.setItem(ACCOUNT, JSON.stringify(account));
-      sessionStorage.setItem(SESSION, "1");
-      location.reload();
+      save();
+      enter(id);
     });
   }
 
@@ -128,7 +182,7 @@
       async ({ code }, fail) => {
         if (!(await validCode(secret, code.value))) return fail("Wrong code. Check your phone's time is automatic.");
         account.otp = secret;
-        localStorage.setItem(ACCOUNT, JSON.stringify(account));
+        save();
         location.reload();
       });
     });
@@ -140,7 +194,7 @@
     button.type = "button";
     button.className = "pwa-action";
     button.textContent = "Log out";
-    button.addEventListener("click", () => { sessionStorage.removeItem(SESSION); location.reload(); });
+    button.addEventListener("click", () => { localStorage.removeItem(SESSION); location.reload(); });
     document.querySelector(".sidebar .main-nav").append(button);
   }
 })();

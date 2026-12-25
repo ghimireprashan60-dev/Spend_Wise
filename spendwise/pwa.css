@@ -34,8 +34,14 @@ body.has-pwa-bar { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px))
 .auth-error { color: #d33; font-size: 13px; }
 .auth-key { font: 700 15px monospace; overflow-wrap: anywhere; user-select: all; }
 #auth a { color: inherit; }
-
+/* Menu button is locked to the top-left corner on phones */
 @media (max-width: 760px) {
-  .topbar .menu-button { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; z-index: 12; margin: 0; }
+  .topbar .menu-button { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; z-index: 12; margin: 0; transform: none; transition: none; animation: none; }
   .topbar { padding-left: 50px; }
+}
+#auth .auth-link { background: none; color: var(--ink); font-weight: 400; text-decoration: underline; }
+/* Logo sits on the same line as the menu button */
+@media (max-width: 760px) {
+  .topbar { min-height: 60px; }
+  .topbar .dashboard-brand { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 62px; height: 40px; margin: 0; display: flex; align-items: center; z-index: 12; }
 }
