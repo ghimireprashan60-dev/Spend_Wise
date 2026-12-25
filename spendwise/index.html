@@ -2,7 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#2f7a59" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Spendwise" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <meta
       name="description"
       content="A simple, clear way to keep track of your expenses."
@@ -18,6 +26,8 @@
     <script src="bs-calendar.js" defer></script>
     <script src="app.js" defer></script>
     <script src="savings.js" defer></script>
+    <script src="pwa.js" defer></script>
+  <link rel="stylesheet" href="./pwa.css" />
   </head>
   <body>
     <main class="name-screen" id="name-screen" aria-labelledby="name-screen-title">
