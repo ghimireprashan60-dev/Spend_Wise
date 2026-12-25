@@ -1,6 +1,7 @@
 // Device-only registration and login. This is a screen lock, not server security.
 (() => {
   "use strict";
+  const codeInput = '<label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>';
   const ACCOUNTS = "spendwise-accounts", SESSION = "spendwise-session", OWNER = "spendwise-owner";
   const app = [document.querySelector("#name-screen"), document.querySelector("#tracker-app")];
   const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; } };
@@ -151,7 +152,6 @@
     });
   }
 
-  const codeInput = '<label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>';
 
   function showReset() {
     let tries = 0;
