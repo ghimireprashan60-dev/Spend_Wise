@@ -2,6 +2,15 @@
 (() => {
   "use strict";
   const codeInput = '<label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>';
+  // Public web config: it identifies the Firebase project and is not a password.
+  const FIREBASE = {
+    apiKey: "AIzaSyCvtNasTqHgwhXgykMabdXD3bfdGHVx3g0",
+    authDomain: "spendwise-10ea2.firebaseapp.com",
+    projectId: "spendwise-10ea2",
+    appId: "1:1035774759024:web:8edc1f0f0dfafa053fa4b5"
+  };
+  const SDK = "https://www.gstatic.com/firebasejs/13.1.0/";
+  let google = null;
   const ACCOUNTS = "spendwise-accounts", SESSION = "spendwise-session", OWNER = "spendwise-owner";
   const app = [document.querySelector("#name-screen"), document.querySelector("#tracker-app")];
   const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; } };
@@ -66,6 +75,7 @@
       ${signup ? field("Confirm password", 'name="again" type="password" autocomplete="new-password"') : ""}
       <p class="auth-error" role="alert"></p>
       <button>${signup ? "Create account" : "Log in"}</button>
+      <button type="button" data-google disabled>Continue with Google</button>
       ${signup ? "" : '<button type="button" class="auth-link" data-forgot>Forgot password?</button>'}
       <button type="button" class="auth-link" data-switch>${signup ? "Already have an account? Log in" : "New user? Sign up"}</button>
     </form>`;
@@ -73,13 +83,17 @@
     const form = screen.querySelector("form");
     const fail = (text) => { form.querySelector(".auth-error").textContent = text; };
     const typedId = () => form.elements.userid.value.trim().toLowerCase();
-    if (!signup) form.elements.userid.value = localStorage.getItem(OWNER) || "";
+    if (!signup) form.elements.userid.value = accounts[localStorage.getItem(OWNER)]?.hash ? localStorage.getItem(OWNER) : "";
 
+    const googleButton = form.querySelector("[data-google]");
+    loadGoogle().then(() => { googleButton.disabled = false; })
+      .catch(() => fail("Google sign-in needs an internet connection."));
+    googleButton.addEventListener("click", () => signInWithGoogle(fail));
     form.querySelector("[data-switch]").addEventListener("click", () => show(signup ? "login" : "signup"));
     form.querySelector("[data-forgot]")?.addEventListener("click", () => {
       id = typedId();
       account = accounts[id];
-      if (!account) return fail("Enter your User ID first.");
+      if (!account?.hash) return fail("Enter your User ID first.");
       if (account.otp) return showReset();
       if (!confirm("OTP is not set up. Delete the account and data of " + id + "?")) return;
       if (localStorage.getItem(OWNER) === id) { dataKeys().forEach((k) => localStorage.removeItem(k)); localStorage.removeItem(OWNER); }
@@ -103,7 +117,7 @@
           const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
           accounts[userId] = { name: user.value.trim(), salt, hash: await hash(pass.value, salt) };
           save();
-        } else if (!found || await hash(pass.value, found.salt) !== found.hash) {
+        } else if (!found?.hash || await hash(pass.value, found.salt) !== found.hash) {
           return fail("Wrong User ID or password.");
         }
         enter(userId);
@@ -112,6 +126,36 @@
         fail("Could not continue. Open the site over https and allow storage.");
       }
     });
+  }
+
+  // Loaded before the tap, so the browser does not block the Google popup.
+  async function loadGoogle() {
+    if (google) return;
+    const [core, auth] = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js")]);
+    if (google) return;
+    const provider = new auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    google = { auth: auth.getAuth(core.initializeApp(FIREBASE)), provider, popup: auth.signInWithPopup };
+  }
+
+  async function signInWithGoogle(fail) {
+    try {
+      const { user } = await google.popup(google.auth, google.provider);
+      const userId = "google:" + user.uid;
+      if (!accounts[userId]) {
+        const owner = localStorage.getItem(OWNER);
+        accounts[userId] = { name: user.displayName || user.email };
+        if (accounts[owner]?.hash && confirm("Move the expenses of " + owner + " to this Google account?")) {
+          delete accounts[owner];
+          localStorage.setItem(OWNER, userId);
+        }
+        save();
+      }
+      enter(userId);
+    } catch (error) {
+      console.error(error);
+      fail("Google sign-in failed (" + (error.code || error.message) + ").");
+    }
   }
 
   async function hash(password, salt) {
@@ -168,6 +212,7 @@
   }
 
   function addRecovery() {
+    if (!account.hash) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "pwa-action";

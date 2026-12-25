@@ -1,4 +1,4 @@
-const CACHE_NAME = "spendwise-pwa-v12";
+const CACHE_NAME = "spendwise-pwa-v13";
 const APP_SHELL = [
   "./",
   "./index.html",
